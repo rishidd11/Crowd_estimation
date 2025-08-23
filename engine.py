@@ -3,6 +3,7 @@
 Train and eval functions used in main.py
 Mostly copy-paste from DETR (https://github.com/facebookresearch/detr).
 """
+import copy
 import math
 import os
 import sys
@@ -79,6 +80,12 @@ def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
                     device: torch.device, epoch: int, max_norm: float = 0):
     model.train()
     criterion.train()
+    for m in model.backbone.modules():
+        if isinstance(m, torch.nn.BatchNorm2d):
+            m.eval()                # stop running_mean/var update
+            m.weight.requires_grad = False  # freeze gamma
+            m.bias.requires_grad = False    # freeze beta
+    # print("type of model:", type(model))
     metric_logger = utils.MetricLogger(delimiter="  ")
     metric_logger.add_meter('lr', utils.SmoothedValue(window_size=1, fmt='{value:.6f}'))
     # iterate all training samples
@@ -91,7 +98,7 @@ def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
         loss_dict = criterion(outputs, targets)
         weight_dict = criterion.weight_dict
         losses = sum(loss_dict[k] * weight_dict[k] for k in loss_dict.keys() if k in weight_dict)
-
+        loss_list = [loss_dict[k] * weight_dict[k] for k in loss_dict.keys() if k in weight_dict]
         # reduce all losses
         loss_dict_reduced = utils.reduce_dict(loss_dict)
         loss_dict_reduced_unscaled = {f'{k}_unscaled': v
@@ -115,6 +122,9 @@ def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
         # update logger
         metric_logger.update(loss=loss_value, **loss_dict_reduced_scaled, **loss_dict_reduced_unscaled)
         metric_logger.update(lr=optimizer.param_groups[0]["lr"])
+    
+    
+                  
     # gather the stats from all processes
     metric_logger.synchronize_between_processes()
     print("Averaged stats:", metric_logger)
@@ -157,3 +167,8 @@ def evaluate_crowd_no_overlap(model, data_loader, device, vis_dir=None):
     mse = np.sqrt(np.mean(mses))
 
     return mae, mse
+
+
+"""
+CUDA_VISIBLE_DEVICES=0 python3 train.py --data_root /workspace --dataset_file SHHA --epochs 3500 --lr_drop 500 --output_dir ./temp/ --checkpoints_dir ./temp/  --lr 0.001 --lr_backbone 0.00001 --batch_size 8 --eval_freq 10 --gpu_id 0 --resume ./all_weights/pure_classification_head_noregloss/best_mae.pth
+"""

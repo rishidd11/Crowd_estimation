@@ -75,7 +75,22 @@ def get_args_parser():
 
     return parser
 
+def freeze_layers(model):
+    print("model: \n", model)
+    for param in model.parameters():
+        param.requires_grad = False
+    
+    for param in model.regression.parameters():
+        param.requires_grad = True
+        
+
+
 def main(args):
+    if(not os.path.exists(args.output_dir)):
+        os.makedirs(args.output_dir)
+    args.tensorboard_dir = args.output_dir
+    if(not os.path.exists(args.checkpoints_dir)):
+        os.makedirs(args.checkpoints_dir)
     os.environ["CUDA_VISIBLE_DEVICES"] = '{}'.format(args.gpu_id)
     # create the logging file
     run_log_name = os.path.join(args.output_dir, 'run_log.txt')
@@ -99,26 +114,40 @@ def main(args):
     # move to GPU
     model.to(device)
     criterion.to(device)
-
+    #================FREEZEING MODEL PARAMETERS========================#
+    freeze_layers(model)
+    for name,param in model.named_parameters():
+        if param.requires_grad:
+            print(name, param.shape)
+    # exit()
+    #================FREEZEING MODEL PARAMETERS========================#
+    
     model_without_ddp = model
 
     n_parameters = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print('number of params:', n_parameters)
     # use different optimation params for different parts of the model
+    #===========================FINE TUNING=========================#
+    # param_dicts = [
+        # {"params": [p for n, p in model_without_ddp.named_parameters() if "backbone" not in n and p.requires_grad]},
+        # {
+            # "params": [p for n, p in model_without_ddp.named_parameters() if "backbone" in n and p.requires_grad],
+            # "lr": args.lr_backbone,
+        # },
+    # ]
     param_dicts = [
         {"params": [p for n, p in model_without_ddp.named_parameters() if "backbone" not in n and p.requires_grad]},
-        {
-            "params": [p for n, p in model_without_ddp.named_parameters() if "backbone" in n and p.requires_grad],
-            "lr": args.lr_backbone,
-        },
     ]
+    #===========================FINE TUNING=========================#
     # Adam is used by default
     optimizer = torch.optim.Adam(param_dicts, lr=args.lr)
-    lr_scheduler = torch.optim.lr_scheduler.StepLR(optimizer, args.lr_drop)
+    lr_scheduler = torch.optim.lr_scheduler.StepLR(optimizer, args.lr_drop,gamma = 0.5)
     # create the dataset
     loading_data = build_dataset(args=args)
     # create the training and valiation set
     train_set, val_set = loading_data(args.data_root)
+    print("total training dataset size: {}".format(len(train_set)))
+    print("total validation dataset size: {}".format(len(val_set)))
     # create the sampler used during training
     sampler_train = torch.utils.data.RandomSampler(train_set)
     sampler_val = torch.utils.data.SequentialSampler(val_set)
@@ -138,7 +167,8 @@ def main(args):
     # resume the weights and training state if exists
     if args.resume:
         checkpoint = torch.load(args.resume, map_location='cpu')
-        model_without_ddp.load_state_dict(checkpoint['model'])
+        # model_without_ddp.load_state_dict(checkpoint['model']) --> Commented!
+        model_without_ddp.load_state_dict(checkpoint['model'],strict=False)
         if not args.eval and 'optimizer' in checkpoint and 'lr_scheduler' in checkpoint and 'epoch' in checkpoint:
             optimizer.load_state_dict(checkpoint['optimizer'])
             lr_scheduler.load_state_dict(checkpoint['lr_scheduler'])
@@ -164,10 +194,14 @@ def main(args):
         if writer is not None:
             with open(run_log_name, "a") as log_file:
                 log_file.write("loss/loss@{}: {}".format(epoch, stat['loss']))
-                log_file.write("loss/loss_ce@{}: {}".format(epoch, stat['loss_ce']))
+                # log_file.write("loss/loss_ce@{}: {}".format(epoch, stat['loss_ce']))
+                log_file.write("loss/loss_point@{}: {}".format(epoch, stat['loss_point']))
                 
             writer.add_scalar('loss/loss', stat['loss'], epoch)
-            writer.add_scalar('loss/loss_ce', stat['loss_ce'], epoch)
+            # writer.add_scalar('loss/loss_ce', stat['loss_ce'], epoch)
+            # writer.add_scalar('loss/loss_ce_unscaled', stat['loss_ce_unscaled'], epoch)
+            writer.add_scalar('loss/loss_point_unscaled', stat["loss_point_unscaled"], epoch)
+            writer.add_scalar('loss/loss_point_scaled', stat["loss_point"], epoch)
 
         t2 = time.time()
         print('[ep %d][lr %.7f][%.2fs]' % \
@@ -220,3 +254,14 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser('P2PNet training and evaluation script', parents=[get_args_parser()])
     args = parser.parse_args()
     main(args)
+    
+#CUDA_VISIBLE_DEVICES=0 python train.py --data_root /workspace --dataset_file SHHA --epochs 3500 --lr_drop 3500 --output_dir ./all_logs/only_classification --checkpoints_dir ./all_weights/only_classiciation_weights  --lr 0.0001 --lr_backbone 0.00001 --batch_size 8 --eval_freq 10 --gpu_id 0
+
+
+"""
+CUDA_VISIBLE_DEVICES=0 python3 train.py --data_root /workspace --dataset_file SHHA --epochs 3500 --lr_drop 3500 --output_dir ./temp/ --checkpoints_dir ./temp/  --lr 0.0001 --lr_backbone 0.00001 --batch_size 8 --eval_freq 10 --gpu_id 0 --resume ./all_weights/pure_classification_head_noregloss/best_mae.pth
+"""
+
+"""
+python3 myutils.py --checkpoint all_weights/reghead_finetune/best_mae.pth --data_root /workspace
+"""

@@ -11,8 +11,8 @@ import scipy.io as io
 class SHHA(Dataset):
     def __init__(self, data_root, transform=None, train=False, patch=False, flip=False):
         self.root_path = data_root
-        self.train_lists = "shanghai_tech_part_a_train.list"
-        self.eval_list = "shanghai_tech_part_a_test.list"
+        self.train_lists = "train_newsha.txt"
+        self.eval_list = "test_newsha.txt"
         # there may exist multiple list files
         self.img_list_file = self.train_lists.split(',')
         if train:
@@ -86,7 +86,8 @@ class SHHA(Dataset):
             target[i]['point'] = torch.Tensor(point[i])
             image_id = int(img_path.split('/')[-1].split('.')[0].split('_')[-1])
             image_id = torch.Tensor([image_id]).long()
-            target[i]['image_id'] = image_id
+            # target[i]['image_id'] = image_id
+            target[i]['image_path'] = img_path
             target[i]['labels'] = torch.ones([point[i].shape[0]]).long()
 
         return img, target
@@ -106,6 +107,31 @@ def load_data(img_gt_path, train):
             points.append([x, y])
 
     return img, np.array(points)
+
+# def load_data(img_gt_path, train):
+#     img_path, gt_path = img_gt_path
+#     # load the images
+#     img = cv2.imread(img_path)
+#     # if(not train):
+#         # H,W,_ = img.shape
+#         # scale = 1080/H
+#         # new_width = int(scale * img.shape[1])
+#         # img = cv2.resize(img, (new_width, 1080), interpolation=cv2.INTER_CUBIC)
+#         # print("image shape-->",img.shape)
+#     img = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+#     # load ground truth points
+#     points = []
+#     with open(gt_path) as f_label:
+#         for line in f_label:
+#             x = float(line.strip().split(' ')[0])
+#             y = float(line.strip().split(' ')[1])
+#             # if(not train):
+#                 # x = x * scale
+#                 # y = y * scale
+#             points.append([x, y])
+
+#     return img, np.array(points)
+
 
 # random crop augumentation
 def random_crop(img, den, num_patch=4):

@@ -1,3 +1,4 @@
+import copy
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -91,13 +92,14 @@ def generate_anchor_points(stride=16, row=3, line=3):
 
     shift_x = (np.arange(1, line + 1) - 0.5) * line_step - stride / 2
     shift_y = (np.arange(1, row + 1) - 0.5) * row_step - stride / 2
-
+    print("shift_x: ", shift_x)
+    print("shift_y: ", shift_y)
     shift_x, shift_y = np.meshgrid(shift_x, shift_y)
 
     anchor_points = np.vstack((
         shift_x.ravel(), shift_y.ravel()
     )).transpose()
-
+    print("Anchor points: ", anchor_points)
     return anchor_points
 # shift the meta-anchor to get an acnhor points
 def shift(shape, stride, anchor_points):
@@ -216,14 +218,15 @@ class P2PNet(nn.Module):
 
         batch_size = features[0].shape[0]
         # run the regression and classification branch
-        regression = self.regression(features_fpn[1]) * 100 # 8x
+        #-----------Commenting regression part--------#
+        regression = self.regression(features_fpn[1]) * 100 # 8x #---------------> Commented
         classification = self.classification(features_fpn[1])
         anchor_points = self.anchor_points(samples).repeat(batch_size, 1, 1)
         # decode the points as prediction
-        output_coord = regression + anchor_points
+        output_coord = regression + anchor_points #---------------> Commented
         output_class = classification
-        out = {'pred_logits': output_class, 'pred_points': output_coord}
-       
+        out = {'pred_logits': output_class, 'pred_points': output_coord} #---------------> Commented
+        # out = {'pred_logits': output_class, 'pred_points': anchor_points}
         return out
 
 class SetCriterion_Crowd(nn.Module):
@@ -332,8 +335,12 @@ def build(args, training):
     if not training: 
         return model
 
-    weight_dict = {'loss_ce': 1, 'loss_points': args.point_loss_coef}
-    losses = ['labels', 'points']
+    # weight_dict = {'loss_ce': 1, 'loss_points': args.point_loss_coef} #---------------> commented
+    # losses = ['labels', 'points'] #---------------> commented
+    
+    # losses = ['labels'] 
+    weight_dict = {'loss_point': 1}
+    losses = ['points']
     matcher = build_matcher_crowd(args)
     criterion = SetCriterion_Crowd(num_classes, \
                                 matcher=matcher, weight_dict=weight_dict, \

@@ -100,3 +100,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser('P2PNet evaluation script', parents=[get_args_parser()])
     args = parser.parse_args()
     main(args)
+
+#python3 run_test.py --output_dir ./test_images_classfication_only --weight_path ./all_weights/only_classiciation_weights/best_mae.pth
