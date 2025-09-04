@@ -80,11 +80,11 @@ def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
                     device: torch.device, epoch: int, max_norm: float = 0):
     model.train()
     criterion.train()
-    for m in model.backbone.modules():
-        if isinstance(m, torch.nn.BatchNorm2d):
-            m.eval()                # stop running_mean/var update
-            m.weight.requires_grad = False  # freeze gamma
-            m.bias.requires_grad = False    # freeze beta
+    # for m in model.backbone.modules():
+        # if isinstance(m, torch.nn.BatchNorm2d):
+            # m.eval()                # stop running_mean/var update
+            # m.weight.requires_grad = False  # freeze gamma
+            # m.bias.requires_grad = False    # freeze beta
     # print("type of model:", type(model))
     metric_logger = utils.MetricLogger(delimiter="  ")
     metric_logger.add_meter('lr', utils.SmoothedValue(window_size=1, fmt='{value:.6f}'))

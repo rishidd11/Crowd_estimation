@@ -26,6 +26,7 @@ class HungarianMatcher_Crowd(nn.Module):
         super().__init__()
         self.cost_class = cost_class
         self.cost_point = cost_point
+        self.radius_thres = 16
         assert cost_class != 0 or cost_point != 0, "all costs cant be 0"
 
     @torch.no_grad()
@@ -67,7 +68,11 @@ class HungarianMatcher_Crowd(nn.Module):
 
         # Compute the L2 cost between point
         cost_point = torch.cdist(out_points, tgt_points, p=2)
-
+        
+        #=================Neighbouring points consideration only=================#
+        # cost_point[cost_point > self.radius_thres] = 1e6 # Considering only neighbouring points for ground truth. Setting points away from gt as 1e6
+        #=================Neighbouring points consideration only=================#
+        
         # Compute the giou cost between point
 
         # Final cost matrix
